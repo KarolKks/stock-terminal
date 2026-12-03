@@ -14,13 +14,15 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QFrame,
     QSplitter,
+    QTabWidget,
 )
 
-from api.client import ApiClient, ApiError
+from api.client import ApiClient
 from ui.market_chart_widget import MarketChartWidget
+from ui.fundamentals_widget import FundamentalsManager
+from ui.ticker_directory_dialog import TickerDirectoryDialog
 from ui.styles import (
     NAVY,
-    PRIMARY_BLUE,
     WHITE,
     LIGHT_GREY_BG,
     BORDER_GREY,
@@ -216,6 +218,12 @@ class TerminalWindow(QMainWindow):
         self.combo_ticker.currentTextChanged.connect(self._on_ticker_selection_changed)
         controls_layout.addWidget(self.combo_ticker)
 
+        self.btn_ticker_list = QPushButton("Lista akcji")
+        self.btn_ticker_list.setStyleSheet(BUTTON_SMALL_STYLE)
+        self.btn_ticker_list.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ticker_list.clicked.connect(self._open_ticker_directory)
+        controls_layout.addWidget(self.btn_ticker_list)
+
         lbl_period = QLabel("Okres:")
         lbl_period.setStyleSheet("color: white; font-size: 13px;")
         controls_layout.addWidget(lbl_period)
@@ -241,7 +249,7 @@ class TerminalWindow(QMainWindow):
         self.btn_refresh_chart = QPushButton("Odśwież")
         self.btn_refresh_chart.setStyleSheet(BUTTON_SECONDARY_STYLE)
         self.btn_refresh_chart.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_refresh_chart.clicked.connect(self.load_candles)
+        self.btn_refresh_chart.clicked.connect(self._on_refresh_clicked)
         controls_layout.addWidget(self.btn_refresh_chart)
 
         self.btn_quick_add = QPushButton("+ Dodaj do watchlisty")
@@ -251,22 +259,70 @@ class TerminalWindow(QMainWindow):
         controls_layout.addWidget(self.btn_quick_add)
 
         controls_layout.addStretch()
-
         layout_chart_panel.addWidget(controls_bar)
 
         self.chart = MarketChartWidget()
-        layout_chart_panel.addWidget(self.chart, stretch=1)
+        self.fundamentals = FundamentalsManager(self.api)
+
+        self.tabs = QTabWidget()
+        self.tabs.setStyleSheet(
+            f"""
+            QTabWidget::pane {{ border: none; }}
+            QTabBar::tab {{
+                background: #1E2057;
+                color: #C5CAE9;
+                padding: 8px 14px;
+                margin-right: 4px;
+                border-top-left-radius: 6px;
+                border-top-right-radius: 6px;
+                font-size: 13px;
+                font-weight: 600;
+            }}
+            QTabBar::tab:selected {{
+                background: {WHITE};
+                color: {NAVY};
+            }}
+            """
+        )
+        self.tabs.addTab(self.chart, "Wykres świecowy")
+        self.tabs.addTab(self.fundamentals.tab_overview, "Przegląd")
+        self.tabs.addTab(self.fundamentals.tab_financials, "Sprawozdania")
+        self.tabs.addTab(self.fundamentals.tab_dividends, "Dywidendy")
+        self.tabs.currentChanged.connect(self.fundamentals.on_tab_changed)
+
+        layout_chart_panel.addWidget(self.tabs, stretch=1)
 
         self.lbl_chart_status = QLabel("")
         self.lbl_chart_status.setStyleSheet("color: #C5CAE9; font-size: 12px; border: none;")
         layout_chart_panel.addWidget(self.lbl_chart_status)
 
         splitter.addWidget(panel_chart)
-
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 3)
 
         root_layout.addWidget(splitter, stretch=1)
+
+    def _open_ticker_directory(self):
+        dialog = TickerDirectoryDialog(parent=self)
+        dialog.ticker_selected_for_chart.connect(self._apply_directory_ticker_to_chart)
+        dialog.exec()
+
+    def _apply_directory_ticker_to_chart(self, ticker: str):
+        clean_ticker = ticker.strip().upper()
+        if not clean_ticker:
+            return
+        self.combo_ticker.blockSignals(True)
+        self.combo_ticker.setCurrentText(clean_ticker)
+        self.combo_ticker.blockSignals(False)
+        self.current_ticker = clean_ticker
+        self.load_candles()
+        self.fundamentals.set_ticker(clean_ticker)
+
+    def _on_refresh_clicked(self):
+        if self.tabs.currentIndex() == 0:
+            self.load_candles()
+        else:
+            self.fundamentals.refresh_active_tab(force=True)
 
     def load_watchlists(self, select_category_id: int = None, select_ticker: str = None):
         def _fetch():
@@ -352,6 +408,7 @@ class TerminalWindow(QMainWindow):
         if chosen:
             self.current_ticker = chosen
             self.load_candles()
+            self.fundamentals.set_ticker(chosen)
 
     def _on_create_category(self):
         name, ok = QInputDialog.getText(
@@ -518,6 +575,7 @@ class TerminalWindow(QMainWindow):
         if ticker and ticker != self.current_ticker:
             self.current_ticker = ticker
             self.load_candles()
+            self.fundamentals.set_ticker(ticker)
 
     def _on_chart_params_changed(self, _):
         if self.current_ticker:
