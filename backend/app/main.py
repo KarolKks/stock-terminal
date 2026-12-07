@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.db.database import init_db
-from app.routers import auth, fundamentals, market, watchlist
+from app.routers import auth, fundamentals, market, watchlist, technical
 
 import app.models.user
 import app.models.watchlist
@@ -25,6 +25,7 @@ app.include_router(auth.router)
 app.include_router(watchlist.router)
 app.include_router(market.router)
 app.include_router(fundamentals.router)
+app.include_router(technical.router)
 
 @app.get("/")
 async def root():
