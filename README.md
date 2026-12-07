@@ -46,8 +46,13 @@ All fundamentals endpoints require `Authorization: Bearer <access_token>`.
   Inter typography, and the styled Navy/Primary Blue interface.
 - **Investor terminal**: watchlist management and interactive market charts.
 - **Watchlists**: create, rename, and delete categories; add and remove tickers.
+- **Ticker directory**: built-in instrument list (`TICKER - Company Name`) for GPW,
+  US equities, indices, ETFs, and crypto accessible directly from the chart toolbar.
 - **Market charts**: OHLCV data, period and interval controls, hover crosshair,
   and automatic tooltip positioning.
+- **Fundamentals views**: lazy-loaded company overview (with current ratios and
+  historical annual selector), annual/quarterly financial statements table, and
+  multi-year dividend history with YoY growth.
 - **Asynchronous networking**: API requests run in background worker threads to
   keep the Qt interface responsive.
 
@@ -101,12 +106,14 @@ All fundamentals endpoints require `Authorization: Bearer <access_token>`.
 │   ├── ui/
 │   │   ├── __init__.py
 │   │   ├── chart_widget.py
-│   │   ├── market_chart_widget.py
+│   │   ├── fundamentals_widget.py
 │   │   ├── login_form.py
 │   │   ├── login_window.py
+│   │   ├── market_chart_widget.py
 │   │   ├── register_form.py
 │   │   ├── styles.py
-│   │   └── terminal_window.py
+│   │   ├── terminal_window.py
+│   │   └── ticker_directory_dialog.py
 │   ├── utils/
 │   │   ├── __init__.py
 │   │   └── worker.py

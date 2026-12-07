@@ -163,3 +163,31 @@ class ApiClient:
             timeout=30,
         )
         return self._handle_response(resp)
+
+    def get_company_overview(self, ticker: str) -> dict:
+        clean_ticker = ticker.strip().upper()
+        resp = requests.get(
+            f"{self.base_url}/market/fundamentals/{clean_ticker}/overview",
+            headers=self._auth_headers(),
+            timeout=20,
+        )
+        return self._handle_response(resp)
+
+    def get_financial_statements(self, ticker: str, period: str = "annual") -> dict:
+        clean_ticker = ticker.strip().upper()
+        resp = requests.get(
+            f"{self.base_url}/market/fundamentals/{clean_ticker}/financials",
+            params={"period": period},
+            headers=self._auth_headers(),
+            timeout=25,
+        )
+        return self._handle_response(resp)
+
+    def get_dividend_history(self, ticker: str) -> dict:
+        clean_ticker = ticker.strip().upper()
+        resp = requests.get(
+            f"{self.base_url}/market/fundamentals/{clean_ticker}/dividends",
+            headers=self._auth_headers(),
+            timeout=20,
+        )
+        return self._handle_response(resp)
