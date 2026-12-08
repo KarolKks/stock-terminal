@@ -191,3 +191,13 @@ class ApiClient:
             timeout=20,
         )
         return self._handle_response(resp)
+    
+    def get_technical_analysis(self,ticker: str,interval: str = "1d",period: str = "6mo") -> dict:
+        clean_ticker = ticker.strip().upper()
+        resp = requests.get(
+            f"{self.base_url}/market/technical/{clean_ticker}",
+            params={"interval": interval, "period": period},
+            headers=self._auth_headers(),
+            timeout=25,
+        )
+        return self._handle_response(resp)

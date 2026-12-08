@@ -88,8 +88,7 @@ class StockChartWidget(QWidget):
             self.dates,
             self.prices,
             color="#7986CB",
-            linewidth=1.8,
-            label="KsięBogCorp (KBC)",
+            linewidth=1.8
         )
 
         ax.fill_between(self.dates, self.prices, alpha=0.15, color="#7986CB")
@@ -100,7 +99,6 @@ class StockChartWidget(QWidget):
         padding = price_range * 0.4
         ax.set_ylim(price_min - padding, price_max + padding)
 
-        ax.set_title("KsięBogCorp (KBC) – Cena akcji", color="white", fontsize=14, fontweight="bold", pad=12)
         ax.set_ylabel("Cena (PLN)", color="white", fontsize=11)
         ax.set_xlabel("Data", color="white", fontsize=11)
 

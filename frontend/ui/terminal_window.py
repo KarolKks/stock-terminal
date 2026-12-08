@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from api.client import ApiClient
 from ui.market_chart_widget import MarketChartWidget
 from ui.fundamentals_widget import FundamentalsManager
+from ui.technical_widget import TechnicalAnalysisWidget
 from ui.ticker_directory_dialog import TickerDirectoryDialog
 from ui.styles import (
     NAVY,
@@ -263,6 +264,7 @@ class TerminalWindow(QMainWindow):
 
         self.chart = MarketChartWidget()
         self.fundamentals = FundamentalsManager(self.api)
+        self.technical = TechnicalAnalysisWidget(self.api)
 
         self.tabs = QTabWidget()
         self.tabs.setStyleSheet(
@@ -288,7 +290,8 @@ class TerminalWindow(QMainWindow):
         self.tabs.addTab(self.fundamentals.tab_overview, "Przegląd")
         self.tabs.addTab(self.fundamentals.tab_financials, "Sprawozdania")
         self.tabs.addTab(self.fundamentals.tab_dividends, "Dywidendy")
-        self.tabs.currentChanged.connect(self.fundamentals.on_tab_changed)
+        self.tabs.addTab(self.technical, "Analiza techniczna")
+        self.tabs.currentChanged.connect(self._on_tab_changed)
 
         layout_chart_panel.addWidget(self.tabs, stretch=1)
 
@@ -301,6 +304,10 @@ class TerminalWindow(QMainWindow):
         splitter.setStretchFactor(1, 3)
 
         root_layout.addWidget(splitter, stretch=1)
+
+    def _on_tab_changed(self, index: int):
+        self.fundamentals.on_tab_changed(index)
+        self.technical.set_active(self.tabs.widget(index) is self.technical)
 
     def _open_ticker_directory(self):
         dialog = TickerDirectoryDialog(parent=self)
@@ -317,10 +324,17 @@ class TerminalWindow(QMainWindow):
         self.current_ticker = clean_ticker
         self.load_candles()
         self.fundamentals.set_ticker(clean_ticker)
+        self.technical.set_params(
+            clean_ticker,
+            self.combo_interval.currentText(),
+            self.combo_period.currentText(),
+        )
 
     def _on_refresh_clicked(self):
-        if self.tabs.currentIndex() == 0:
+        if self.tabs.currentWidget() is self.chart:
             self.load_candles()
+        elif self.tabs.currentWidget() is self.technical:
+            self.technical.load(force=True)
         else:
             self.fundamentals.refresh_active_tab(force=True)
 
@@ -409,6 +423,11 @@ class TerminalWindow(QMainWindow):
             self.current_ticker = chosen
             self.load_candles()
             self.fundamentals.set_ticker(chosen)
+            self.technical.set_params(
+                chosen,
+                self.combo_interval.currentText(),
+                self.combo_period.currentText(),
+            )
 
     def _on_create_category(self):
         name, ok = QInputDialog.getText(
@@ -576,10 +595,20 @@ class TerminalWindow(QMainWindow):
             self.current_ticker = ticker
             self.load_candles()
             self.fundamentals.set_ticker(ticker)
+            self.technical.set_params(
+                ticker,
+                self.combo_interval.currentText(),
+                self.combo_period.currentText(),
+            )
 
     def _on_chart_params_changed(self, _):
         if self.current_ticker:
             self.load_candles()
+            self.technical.set_params(
+                self.current_ticker,
+                self.combo_interval.currentText(),
+                self.combo_period.currentText(),
+            )
 
     def load_candles(self):
         ticker = self.combo_ticker.currentText().strip().upper()
