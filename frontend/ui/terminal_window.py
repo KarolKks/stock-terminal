@@ -620,24 +620,36 @@ class TerminalWindow(QMainWindow):
         interval = self.combo_interval.currentText()
         period = self.combo_period.currentText()
 
+        self.chart.clear_technical_data()
         self.chart.show_message(f"Pobieranie danych rynkowych dla {ticker} ({interval}, {period})...")
         self.lbl_chart_status.setText(f"Pobieranie świec dla {ticker}...")
 
-        def _fetch():
+        def _fetch_candles():
             return self.api.get_candles(ticker=ticker, interval=interval, period=period)
 
-        def _on_success(candle_series):
+        def _on_candles_success(candle_series):
+            if self.combo_ticker.currentText().strip().upper() != ticker:
+                return
             count = candle_series.get("count", 0)
             self.chart.set_candle_data(candle_series)
             self.lbl_chart_status.setText(
                 f"Pobrano {count} świec dla {ticker} (interwał: {interval}, okres: {period})."
             )
 
-        def _on_error(err_msg):
+        def _on_candles_error(err_msg):
             self.chart.show_message(f"Nie udało się załadować danych dla {ticker}.\n{err_msg}")
             self.lbl_chart_status.setText(f"Błąd: {err_msg}")
 
-        run_in_background(_fetch, on_success=_on_success, on_error=_on_error)
+        def _fetch_technical():
+            return self.api.get_technical_analysis(ticker=ticker, interval=interval, period=period)
+
+        def _on_technical_success(tech_data):
+            if self.combo_ticker.currentText().strip().upper() != ticker:
+                return
+            self.chart.set_technical_data(tech_data)
+
+        run_in_background(_fetch_candles, on_success=_on_candles_success, on_error=_on_candles_error)
+        run_in_background(_fetch_technical, on_success=_on_technical_success, on_error=lambda _: None)
 
     def _show_wl_status(self, text: str, is_error: bool = False):
         style = STATUS_ERROR_STYLE if is_error else STATUS_SUCCESS_STYLE
