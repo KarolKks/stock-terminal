@@ -132,7 +132,8 @@ All fundamentals endpoints require `Authorization: Bearer <access_token>`.
 ## Environment configuration
 
 Create a `.env` file in the project root. It is ignored by Git. Required variables are
-`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `SECRET_KEY`.
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `SECRET_KEY`,
+`OLLAMA_BASE_URL`, `OLLAMA_MODEL`, and `OLLAMA_TIMEOUT`.
 
 ## Run the backend with Docker
 
