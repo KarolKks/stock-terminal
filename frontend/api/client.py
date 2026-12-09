@@ -201,3 +201,12 @@ class ApiClient:
             timeout=25,
         )
         return self._handle_response(resp)
+
+    def get_fundamental_score(self, ticker: str) -> dict:
+        clean_ticker = ticker.strip().upper()
+        resp = requests.get(
+            f"{self.base_url}/market/fundamentals/{clean_ticker}/score",
+            headers=self._auth_headers(),
+            timeout=25,
+        )
+        return self._handle_response(resp)

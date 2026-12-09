@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from api.client import ApiClient
 from ui.market_chart_widget import MarketChartWidget
 from ui.fundamentals_widget import FundamentalsManager
+from ui.scoring_widget import FundamentalScoringWidget
 from ui.technical_widget import TechnicalAnalysisWidget
 from ui.ticker_directory_dialog import TickerDirectoryDialog
 from ui.styles import (
@@ -264,6 +265,7 @@ class TerminalWindow(QMainWindow):
 
         self.chart = MarketChartWidget()
         self.fundamentals = FundamentalsManager(self.api)
+        self.scoring = FundamentalScoringWidget(self.api)
         self.technical = TechnicalAnalysisWidget(self.api)
 
         self.tabs = QTabWidget()
@@ -290,6 +292,7 @@ class TerminalWindow(QMainWindow):
         self.tabs.addTab(self.fundamentals.tab_overview, "Przegląd")
         self.tabs.addTab(self.fundamentals.tab_financials, "Sprawozdania")
         self.tabs.addTab(self.fundamentals.tab_dividends, "Dywidendy")
+        self.tabs.addTab(self.scoring, "Scoring")
         self.tabs.addTab(self.technical, "Analiza techniczna")
         self.tabs.currentChanged.connect(self._on_tab_changed)
 
@@ -307,6 +310,7 @@ class TerminalWindow(QMainWindow):
 
     def _on_tab_changed(self, index: int):
         self.fundamentals.on_tab_changed(index)
+        self.scoring.set_active(self.tabs.widget(index) is self.scoring)
         self.technical.set_active(self.tabs.widget(index) is self.technical)
 
     def _open_ticker_directory(self):
@@ -324,6 +328,7 @@ class TerminalWindow(QMainWindow):
         self.current_ticker = clean_ticker
         self.load_candles()
         self.fundamentals.set_ticker(clean_ticker)
+        self.scoring.set_ticker(clean_ticker)
         self.technical.set_params(
             clean_ticker,
             self.combo_interval.currentText(),
@@ -333,6 +338,8 @@ class TerminalWindow(QMainWindow):
     def _on_refresh_clicked(self):
         if self.tabs.currentWidget() is self.chart:
             self.load_candles()
+        elif self.tabs.currentWidget() is self.scoring:
+            self.scoring.load(force=True)
         elif self.tabs.currentWidget() is self.technical:
             self.technical.load(force=True)
         else:
@@ -423,6 +430,7 @@ class TerminalWindow(QMainWindow):
             self.current_ticker = chosen
             self.load_candles()
             self.fundamentals.set_ticker(chosen)
+            self.scoring.set_ticker(chosen)
             self.technical.set_params(
                 chosen,
                 self.combo_interval.currentText(),
@@ -595,6 +603,7 @@ class TerminalWindow(QMainWindow):
             self.current_ticker = ticker
             self.load_candles()
             self.fundamentals.set_ticker(ticker)
+            self.scoring.set_ticker(ticker)
             self.technical.set_params(
                 ticker,
                 self.combo_interval.currentText(),
