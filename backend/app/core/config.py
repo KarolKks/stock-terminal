@@ -19,11 +19,6 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15 # 15 minutes
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7 # 7 days
 
-    # Ollama configuration (required from the environment or .env file)
-    OLLAMA_BASE_URL: str
-    OLLAMA_MODEL: str
-    OLLAMA_TIMEOUT: float
-
     @property
     def async_database_url(self) -> str:
         """Construct the async SQLAlchemy connection string for asyncpg."""

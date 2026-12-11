@@ -54,10 +54,11 @@ class TerminalWindow(QMainWindow):
         self.categories = []
         self.current_category = None
         self.current_ticker = ""
+        self.secondary_ticker = ""
 
         self.setWindowTitle("Stock Terminal – Pulpit inwestora")
         self.setMinimumSize(1050, 700)
-        self.resize(1200, 780)
+        self.resize(1240, 780)
 
         self._build_ui()
         self.load_watchlists()
@@ -105,6 +106,7 @@ class TerminalWindow(QMainWindow):
             "QSplitter::handle { background-color: #E0E0E0; width: 2px; }"
         )
 
+        # --- Lewy panel: Watchlisty ---
         panel_watchlist = QFrame()
         panel_watchlist.setStyleSheet(
             f"background-color: {WHITE}; border-radius: 8px; border: 1px solid {BORDER_GREY};"
@@ -194,6 +196,7 @@ class TerminalWindow(QMainWindow):
 
         splitter.addWidget(panel_watchlist)
 
+        # --- Prawy panel: Wykresy i moduły analityczne ---
         panel_chart = QFrame()
         panel_chart.setStyleSheet(
             f"background-color: {NAVY}; border-radius: 8px; border: 1px solid {BORDER_GREY};"
@@ -216,7 +219,7 @@ class TerminalWindow(QMainWindow):
         self.combo_ticker.setEditable(True)
         self.combo_ticker.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.combo_ticker.setStyleSheet(COMBOBOX_STYLE)
-        self.combo_ticker.setMinimumWidth(120)
+        self.combo_ticker.setMinimumWidth(115)
         self.combo_ticker.currentTextChanged.connect(self._on_ticker_selection_changed)
         controls_layout.addWidget(self.combo_ticker)
 
@@ -260,10 +263,74 @@ class TerminalWindow(QMainWindow):
         self.btn_quick_add.clicked.connect(self._on_quick_add_to_watchlist)
         controls_layout.addWidget(self.btn_quick_add)
 
+        self.btn_compare_chart = QPushButton("+ Porównaj wykres")
+        self.btn_compare_chart.setStyleSheet(BUTTON_SMALL_STYLE)
+        self.btn_compare_chart.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_compare_chart.clicked.connect(self._toggle_secondary_chart)
+        controls_layout.addWidget(self.btn_compare_chart)
+
         controls_layout.addStretch()
         layout_chart_panel.addWidget(controls_bar)
 
+        # --- Kontener zakładki wykresów (maks. 2 wykresy obok siebie) ---
+        self.charts_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.charts_splitter.setStyleSheet(
+            "QSplitter::handle { background-color: #3949AB; height: 4px; }"
+        )
+
         self.chart = MarketChartWidget()
+        self.charts_splitter.addWidget(self.chart)
+
+        self.panel_secondary_chart = QWidget()
+        self.panel_secondary_chart.setVisible(False)
+        sec_layout = QVBoxLayout(self.panel_secondary_chart)
+        sec_layout.setContentsMargins(0, 0, 0, 0)
+        sec_layout.setSpacing(6)
+
+        sec_bar = QFrame()
+        sec_bar.setStyleSheet(
+            "background-color: #1E2057; border-radius: 6px; border: 1px solid #3949AB;"
+        )
+        sec_bar_layout = QHBoxLayout(sec_bar)
+        sec_bar_layout.setContentsMargins(10, 4, 10, 4)
+        sec_bar_layout.setSpacing(8)
+
+        lbl_sec = QLabel("Porównaj z:")
+        lbl_sec.setStyleSheet("color: #C5CAE9; font-weight: 600; font-size: 12px; border: none;")
+        sec_bar_layout.addWidget(lbl_sec)
+
+        self.combo_ticker_secondary = QComboBox()
+        self.combo_ticker_secondary.setEditable(True)
+        self.combo_ticker_secondary.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.combo_ticker_secondary.setStyleSheet(COMBOBOX_STYLE)
+        self.combo_ticker_secondary.setMinimumWidth(110)
+        self.combo_ticker_secondary.currentTextChanged.connect(self._on_secondary_ticker_changed)
+        sec_bar_layout.addWidget(self.combo_ticker_secondary)
+
+        self.btn_ticker_list_secondary = QPushButton("Lista akcji")
+        self.btn_ticker_list_secondary.setStyleSheet(BUTTON_SMALL_STYLE)
+        self.btn_ticker_list_secondary.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ticker_list_secondary.clicked.connect(self._open_secondary_ticker_directory)
+        sec_bar_layout.addWidget(self.btn_ticker_list_secondary)
+
+        sec_bar_layout.addStretch()
+
+        self.btn_close_secondary = QPushButton("✕")
+        self.btn_close_secondary.setToolTip("Zamknij drugi wykres")
+        self.btn_close_secondary.setStyleSheet(BUTTON_DANGER_STYLE)
+        self.btn_close_secondary.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_close_secondary.clicked.connect(lambda: self._set_secondary_chart_visible(False))
+        sec_bar_layout.addWidget(self.btn_close_secondary)
+
+        sec_layout.addWidget(sec_bar)
+
+        self.chart_secondary = MarketChartWidget()
+        sec_layout.addWidget(self.chart_secondary, stretch=1)
+
+        self.charts_splitter.addWidget(self.panel_secondary_chart)
+        self.charts_splitter.setStretchFactor(0, 1)
+        self.charts_splitter.setStretchFactor(1, 1)
+
         self.fundamentals = FundamentalsManager(self.api)
         self.scoring = FundamentalScoringWidget(self.api)
         self.technical = TechnicalAnalysisWidget(self.api)
@@ -288,7 +355,7 @@ class TerminalWindow(QMainWindow):
             }}
             """
         )
-        self.tabs.addTab(self.chart, "Wykres świecowy")
+        self.tabs.addTab(self.charts_splitter, "Wykres świecowy")
         self.tabs.addTab(self.fundamentals.tab_overview, "Przegląd")
         self.tabs.addTab(self.fundamentals.tab_financials, "Sprawozdania")
         self.tabs.addTab(self.fundamentals.tab_dividends, "Dywidendy")
@@ -308,6 +375,26 @@ class TerminalWindow(QMainWindow):
 
         root_layout.addWidget(splitter, stretch=1)
 
+    def _toggle_secondary_chart(self):
+        self._set_secondary_chart_visible(not self.panel_secondary_chart.isVisible())
+
+    def _set_secondary_chart_visible(self, visible: bool):
+        self.panel_secondary_chart.setVisible(visible)
+        if visible:
+            self.tabs.setCurrentWidget(self.charts_splitter)
+            self.btn_compare_chart.setText("Zamknij 2. wykres")
+            self.charts_splitter.setSizes([320, 320])
+            sec = self.combo_ticker_secondary.currentText().strip().upper()
+            if sec:
+                self.secondary_ticker = sec
+                self.load_secondary_candles()
+            else:
+                self.chart_secondary.show_message(
+                    "Wybierz lub wpisz symbol spółki powyżej, aby porównać wykres."
+                )
+        else:
+            self.btn_compare_chart.setText("+ Porównaj wykres")
+
     def _on_tab_changed(self, index: int):
         self.fundamentals.on_tab_changed(index)
         self.scoring.set_active(self.tabs.widget(index) is self.scoring)
@@ -316,6 +403,11 @@ class TerminalWindow(QMainWindow):
     def _open_ticker_directory(self):
         dialog = TickerDirectoryDialog(parent=self)
         dialog.ticker_selected_for_chart.connect(self._apply_directory_ticker_to_chart)
+        dialog.exec()
+
+    def _open_secondary_ticker_directory(self):
+        dialog = TickerDirectoryDialog(parent=self)
+        dialog.ticker_selected_for_chart.connect(self._apply_directory_ticker_to_secondary_chart)
         dialog.exec()
 
     def _apply_directory_ticker_to_chart(self, ticker: str):
@@ -335,9 +427,22 @@ class TerminalWindow(QMainWindow):
             self.combo_period.currentText(),
         )
 
+    def _apply_directory_ticker_to_secondary_chart(self, ticker: str):
+        clean_ticker = ticker.strip().upper()
+        if not clean_ticker:
+            return
+        self.combo_ticker_secondary.blockSignals(True)
+        self.combo_ticker_secondary.setCurrentText(clean_ticker)
+        self.combo_ticker_secondary.blockSignals(False)
+        self.secondary_ticker = clean_ticker
+        if self.panel_secondary_chart.isVisible():
+            self.load_secondary_candles()
+
     def _on_refresh_clicked(self):
-        if self.tabs.currentWidget() is self.chart:
+        if self.tabs.currentWidget() is self.charts_splitter:
             self.load_candles()
+            if self.panel_secondary_chart.isVisible() and self.secondary_ticker:
+                self.load_secondary_candles()
         elif self.tabs.currentWidget() is self.scoring:
             self.scoring.load(force=True)
         elif self.tabs.currentWidget() is self.technical:
@@ -426,6 +531,27 @@ class TerminalWindow(QMainWindow):
 
         self.combo_ticker.blockSignals(False)
 
+        # Aktualizacja listy spółek również dla 2. wykresu porównawczego
+        self.combo_ticker_secondary.blockSignals(True)
+        prev_sec = self.combo_ticker_secondary.currentText().strip().upper()
+        self.combo_ticker_secondary.clear()
+        for t in tickers:
+            self.combo_ticker_secondary.addItem(t)
+
+        if prev_sec:
+            self.combo_ticker_secondary.setCurrentText(prev_sec)
+            sec_chosen = prev_sec
+        elif len(tickers) > 1:
+            self.combo_ticker_secondary.setCurrentIndex(1)
+            sec_chosen = tickers[1]
+        elif tickers:
+            self.combo_ticker_secondary.setCurrentIndex(0)
+            sec_chosen = tickers[0]
+        else:
+            sec_chosen = ""
+        self.combo_ticker_secondary.blockSignals(False)
+        self.secondary_ticker = sec_chosen
+
         if chosen:
             self.current_ticker = chosen
             self.load_candles()
@@ -436,6 +562,9 @@ class TerminalWindow(QMainWindow):
                 self.combo_interval.currentText(),
                 self.combo_period.currentText(),
             )
+
+        if self.panel_secondary_chart.isVisible() and self.secondary_ticker:
+            self.load_secondary_candles()
 
     def _on_create_category(self):
         name, ok = QInputDialog.getText(
@@ -610,6 +739,13 @@ class TerminalWindow(QMainWindow):
                 self.combo_period.currentText(),
             )
 
+    def _on_secondary_ticker_changed(self, text: str):
+        ticker = text.strip().upper()
+        if ticker and ticker != self.secondary_ticker:
+            self.secondary_ticker = ticker
+            if self.panel_secondary_chart.isVisible():
+                self.load_secondary_candles()
+
     def _on_chart_params_changed(self, _):
         if self.current_ticker:
             self.load_candles()
@@ -618,6 +754,8 @@ class TerminalWindow(QMainWindow):
                 self.combo_interval.currentText(),
                 self.combo_period.currentText(),
             )
+        if self.panel_secondary_chart.isVisible() and self.secondary_ticker:
+            self.load_secondary_candles()
 
     def load_candles(self):
         ticker = self.combo_ticker.currentText().strip().upper()
@@ -656,6 +794,44 @@ class TerminalWindow(QMainWindow):
             if self.combo_ticker.currentText().strip().upper() != ticker:
                 return
             self.chart.set_technical_data(tech_data)
+
+        run_in_background(_fetch_candles, on_success=_on_candles_success, on_error=_on_candles_error)
+        run_in_background(_fetch_technical, on_success=_on_technical_success, on_error=lambda _: None)
+
+    def load_secondary_candles(self):
+        ticker = self.combo_ticker_secondary.currentText().strip().upper()
+        if not ticker:
+            self.chart_secondary.show_message("Wybierz lub wpisz symbol tickera.")
+            return
+
+        interval = self.combo_interval.currentText()
+        period = self.combo_period.currentText()
+
+        self.chart_secondary.clear_technical_data()
+        self.chart_secondary.show_message(
+            f"Pobieranie danych rynkowych dla {ticker} ({interval}, {period})..."
+        )
+
+        def _fetch_candles():
+            return self.api.get_candles(ticker=ticker, interval=interval, period=period)
+
+        def _on_candles_success(candle_series):
+            if self.combo_ticker_secondary.currentText().strip().upper() != ticker:
+                return
+            self.chart_secondary.set_candle_data(candle_series)
+
+        def _on_candles_error(err_msg):
+            self.chart_secondary.show_message(
+                f"Nie udało się załadować danych dla {ticker}.\n{err_msg}"
+            )
+
+        def _fetch_technical():
+            return self.api.get_technical_analysis(ticker=ticker, interval=interval, period=period)
+
+        def _on_technical_success(tech_data):
+            if self.combo_ticker_secondary.currentText().strip().upper() != ticker:
+                return
+            self.chart_secondary.set_technical_data(tech_data)
 
         run_in_background(_fetch_candles, on_success=_on_candles_success, on_error=_on_candles_error)
         run_in_background(_fetch_technical, on_success=_on_technical_success, on_error=lambda _: None)
