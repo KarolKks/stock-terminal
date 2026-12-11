@@ -1,4 +1,5 @@
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QSize
+from PySide6.QtGui import QKeySequence, QShortcut, QIcon, QPainter, QPen, QPixmap, QColor
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
@@ -55,28 +56,78 @@ class TerminalWindow(QMainWindow):
         self.current_category = None
         self.current_ticker = ""
         self.secondary_ticker = ""
+        self.is_chart_fullscreen = False
 
         self.setWindowTitle("Stock Terminal – Pulpit inwestora")
         self.setMinimumSize(1050, 700)
         self.resize(1240, 780)
 
         self._build_ui()
+
+        self._esc_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        self._esc_shortcut.activated.connect(self._exit_chart_fullscreen)
+
         self.load_watchlists()
+
+    @staticmethod
+    def _create_fullscreen_icon(exit_mode: bool = False, color: str = "#1A237E") -> QIcon:
+        """Rysuje ikonę pełnego ekranu ([ ]) lub wyjścia z pełnego ekranu."""
+        pixmap = QPixmap(18, 18)
+        pixmap.fill(Qt.GlobalColor.transparent)
+
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(color), 1.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+
+        if not exit_mode:
+            # 4 narożniki zewnętrzne [ ]
+            # Lewy górny
+            painter.drawLine(3, 7, 3, 3)
+            painter.drawLine(3, 3, 7, 3)
+            # Prawy górny
+            painter.drawLine(11, 3, 15, 3)
+            painter.drawLine(15, 3, 15, 7)
+            # Lewy dolny
+            painter.drawLine(3, 11, 3, 15)
+            painter.drawLine(3, 15, 7, 15)
+            # Prawy dolny
+            painter.drawLine(11, 15, 15, 15)
+            painter.drawLine(15, 15, 15, 11)
+        else:
+            # 4 narożniki skierowane do środka (wyjście z pełnego ekranu)
+            # Lewy górny
+            painter.drawLine(3, 7, 7, 7)
+            painter.drawLine(7, 7, 7, 3)
+            # Prawy górny
+            painter.drawLine(15, 7, 11, 7)
+            painter.drawLine(11, 7, 11, 3)
+            # Lewy dolny
+            painter.drawLine(3, 11, 7, 11)
+            painter.drawLine(7, 11, 7, 15)
+            # Prawy dolny
+            painter.drawLine(15, 11, 11, 11)
+            painter.drawLine(11, 11, 11, 15)
+
+        painter.end()
+        return QIcon(pixmap)
 
     def _build_ui(self):
         root_widget = QWidget()
         root_widget.setStyleSheet(f"background-color: {LIGHT_GREY_BG};")
         self.setCentralWidget(root_widget)
 
-        root_layout = QVBoxLayout(root_widget)
-        root_layout.setContentsMargins(16, 12, 16, 16)
-        root_layout.setSpacing(12)
+        self.root_layout = QVBoxLayout(root_widget)
+        self.root_layout.setContentsMargins(16, 12, 16, 16)
+        self.root_layout.setSpacing(12)
 
-        header = QFrame()
-        header.setStyleSheet(
+        self.header = QFrame()
+        self.header.setStyleSheet(
             f"background-color: {WHITE}; border-radius: 8px; border: 1px solid {BORDER_GREY};"
         )
-        header_layout = QHBoxLayout(header)
+        header_layout = QHBoxLayout(self.header)
         header_layout.setContentsMargins(16, 8, 16, 8)
 
         lbl_logo = QLabel("Stock Terminal")
@@ -91,7 +142,21 @@ class TerminalWindow(QMainWindow):
         self.lbl_user.setStyleSheet(f"color: {TEXT_DARK}; font-size: 13px; border: none;")
         header_layout.addWidget(self.lbl_user)
 
-        header_layout.addSpacing(16)
+        header_layout.addSpacing(12)
+
+        self.btn_fullscreen_header = QPushButton()
+        self.btn_fullscreen_header.setIcon(self._create_fullscreen_icon(exit_mode=False, color=NAVY))
+        self.btn_fullscreen_header.setIconSize(QSize(16, 16))
+        self.btn_fullscreen_header.setFixedSize(32, 32)
+        self.btn_fullscreen_header.setToolTip("Pełny ekran wykresu")
+        self.btn_fullscreen_header.setStyleSheet(
+            BUTTON_SECONDARY_STYLE + " QPushButton { padding: 0px; }"
+        )
+        self.btn_fullscreen_header.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_fullscreen_header.clicked.connect(lambda: self._set_chart_fullscreen(True))
+        header_layout.addWidget(self.btn_fullscreen_header)
+
+        header_layout.addSpacing(6)
 
         self.btn_logout = QPushButton("Wyloguj")
         self.btn_logout.setStyleSheet(BUTTON_SECONDARY_STYLE)
@@ -99,7 +164,7 @@ class TerminalWindow(QMainWindow):
         self.btn_logout.clicked.connect(self._on_logout_clicked)
         header_layout.addWidget(self.btn_logout)
 
-        root_layout.addWidget(header)
+        self.root_layout.addWidget(self.header)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setStyleSheet(
@@ -107,11 +172,11 @@ class TerminalWindow(QMainWindow):
         )
 
         # --- Lewy panel: Watchlisty ---
-        panel_watchlist = QFrame()
-        panel_watchlist.setStyleSheet(
+        self.panel_watchlist = QFrame()
+        self.panel_watchlist.setStyleSheet(
             f"background-color: {WHITE}; border-radius: 8px; border: 1px solid {BORDER_GREY};"
         )
-        layout_wl = QVBoxLayout(panel_watchlist)
+        layout_wl = QVBoxLayout(self.panel_watchlist)
         layout_wl.setContentsMargins(16, 16, 16, 16)
         layout_wl.setSpacing(10)
 
@@ -194,22 +259,22 @@ class TerminalWindow(QMainWindow):
         self.lbl_wl_status.setStyleSheet("border: none;")
         layout_wl.addWidget(self.lbl_wl_status)
 
-        splitter.addWidget(panel_watchlist)
+        splitter.addWidget(self.panel_watchlist)
 
         # --- Prawy panel: Wykresy i moduły analityczne ---
         panel_chart = QFrame()
         panel_chart.setStyleSheet(
             f"background-color: {NAVY}; border-radius: 8px; border: 1px solid {BORDER_GREY};"
         )
-        layout_chart_panel = QVBoxLayout(panel_chart)
-        layout_chart_panel.setContentsMargins(16, 12, 16, 12)
-        layout_chart_panel.setSpacing(10)
+        self.layout_chart_panel = QVBoxLayout(panel_chart)
+        self.layout_chart_panel.setContentsMargins(16, 12, 16, 12)
+        self.layout_chart_panel.setSpacing(10)
 
         controls_bar = QFrame()
         controls_bar.setStyleSheet("background: transparent; border: none;")
         controls_layout = QHBoxLayout(controls_bar)
         controls_layout.setContentsMargins(0, 0, 0, 0)
-        controls_layout.setSpacing(10)
+        controls_layout.setSpacing(8)
 
         lbl_select_ticker = QLabel("Akcja:")
         lbl_select_ticker.setStyleSheet("color: white; font-weight: 600; font-size: 13px;")
@@ -219,7 +284,7 @@ class TerminalWindow(QMainWindow):
         self.combo_ticker.setEditable(True)
         self.combo_ticker.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.combo_ticker.setStyleSheet(COMBOBOX_STYLE)
-        self.combo_ticker.setMinimumWidth(115)
+        self.combo_ticker.setMinimumWidth(110)
         self.combo_ticker.currentTextChanged.connect(self._on_ticker_selection_changed)
         controls_layout.addWidget(self.combo_ticker)
 
@@ -270,9 +335,36 @@ class TerminalWindow(QMainWindow):
         controls_layout.addWidget(self.btn_compare_chart)
 
         controls_layout.addStretch()
-        layout_chart_panel.addWidget(controls_bar)
 
-        # --- Kontener zakładki wykresów (maks. 2 wykresy obok siebie) ---
+        # Ikona wyjścia z pełnego ekranu w prawym górnym rogu widoku pełnoekranowego
+        self.btn_exit_fullscreen = QPushButton()
+        self.btn_exit_fullscreen.setIcon(
+            self._create_fullscreen_icon(exit_mode=True, color="#FFFFFF")
+        )
+        self.btn_exit_fullscreen.setIconSize(QSize(16, 16))
+        self.btn_exit_fullscreen.setFixedSize(30, 30)
+        self.btn_exit_fullscreen.setToolTip("Wyjdź z pełnego ekranu (Esc)")
+        self.btn_exit_fullscreen.setStyleSheet(
+            """
+            QPushButton {
+                background-color: #283593;
+                border: 1px solid #5C6BC0;
+                border-radius: 5px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background-color: #3949AB;
+            }
+            """
+        )
+        self.btn_exit_fullscreen.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_exit_fullscreen.setVisible(False)
+        self.btn_exit_fullscreen.clicked.connect(lambda: self._set_chart_fullscreen(False))
+        controls_layout.addWidget(self.btn_exit_fullscreen)
+
+        self.layout_chart_panel.addWidget(controls_bar)
+
+        # --- Kontener zakładki wykresów (maks. 2 wykresy jeden pod drugim) ---
         self.charts_splitter = QSplitter(Qt.Orientation.Vertical)
         self.charts_splitter.setStyleSheet(
             "QSplitter::handle { background-color: #3949AB; height: 4px; }"
@@ -363,17 +455,52 @@ class TerminalWindow(QMainWindow):
         self.tabs.addTab(self.technical, "Analiza techniczna")
         self.tabs.currentChanged.connect(self._on_tab_changed)
 
-        layout_chart_panel.addWidget(self.tabs, stretch=1)
+        self.layout_chart_panel.addWidget(self.tabs, stretch=1)
 
         self.lbl_chart_status = QLabel("")
         self.lbl_chart_status.setStyleSheet("color: #C5CAE9; font-size: 12px; border: none;")
-        layout_chart_panel.addWidget(self.lbl_chart_status)
+        self.layout_chart_panel.addWidget(self.lbl_chart_status)
 
         splitter.addWidget(panel_chart)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 3)
 
-        root_layout.addWidget(splitter, stretch=1)
+        self.root_layout.addWidget(splitter, stretch=1)
+
+    def _exit_chart_fullscreen(self):
+        if self.is_chart_fullscreen:
+            self._set_chart_fullscreen(False)
+
+    def _set_chart_fullscreen(self, enabled: bool):
+        self.is_chart_fullscreen = enabled
+
+        if enabled:
+            self.tabs.setCurrentWidget(self.charts_splitter)
+            self.header.setVisible(False)
+            self.panel_watchlist.setVisible(False)
+            self.tabs.tabBar().setVisible(False)
+            self.lbl_chart_status.setVisible(False)
+            self.btn_exit_fullscreen.setVisible(True)
+
+            self.root_layout.setContentsMargins(4, 4, 4, 4)
+            self.layout_chart_panel.setContentsMargins(8, 6, 8, 6)
+            self.layout_chart_panel.setSpacing(6)
+
+            if self.panel_secondary_chart.isVisible():
+                self.charts_splitter.setSizes([450, 450])
+        else:
+            self.btn_exit_fullscreen.setVisible(False)
+            self.header.setVisible(True)
+            self.panel_watchlist.setVisible(True)
+            self.tabs.tabBar().setVisible(True)
+            self.lbl_chart_status.setVisible(True)
+
+            self.root_layout.setContentsMargins(16, 12, 16, 16)
+            self.layout_chart_panel.setContentsMargins(16, 12, 16, 12)
+            self.layout_chart_panel.setSpacing(10)
+
+            if self.panel_secondary_chart.isVisible():
+                self.charts_splitter.setSizes([320, 320])
 
     def _toggle_secondary_chart(self):
         self._set_secondary_chart_visible(not self.panel_secondary_chart.isVisible())
@@ -383,7 +510,8 @@ class TerminalWindow(QMainWindow):
         if visible:
             self.tabs.setCurrentWidget(self.charts_splitter)
             self.btn_compare_chart.setText("Zamknij 2. wykres")
-            self.charts_splitter.setSizes([320, 320])
+            half = 450 if self.is_chart_fullscreen else 320
+            self.charts_splitter.setSizes([half, half])
             sec = self.combo_ticker_secondary.currentText().strip().upper()
             if sec:
                 self.secondary_ticker = sec
@@ -531,7 +659,6 @@ class TerminalWindow(QMainWindow):
 
         self.combo_ticker.blockSignals(False)
 
-        # Aktualizacja listy spółek również dla 2. wykresu porównawczego
         self.combo_ticker_secondary.blockSignals(True)
         prev_sec = self.combo_ticker_secondary.currentText().strip().upper()
         self.combo_ticker_secondary.clear()
